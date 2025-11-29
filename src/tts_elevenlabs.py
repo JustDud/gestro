@@ -9,7 +9,7 @@ from typing import Optional
 
 import requests
 
-from config import (
+from config_voice import (
     DEFAULT_GESTURE_TEXT,
     ELEVENLABS_API_KEY,
     ELEVENLABS_MODEL_ID,

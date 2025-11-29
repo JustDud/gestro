@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 import mediapipe as mp
 
-from config import DATA_DIR, WINDOW_SIZE
+from config_voice import DATA_DIR, WINDOW_SIZE
 from keypoints import extract_keypoints
 from utils import draw_landmarks
 

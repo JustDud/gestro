@@ -6,7 +6,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader, random_split
 
-from config import DATA_DIR, MODEL_PATH, WINDOW_SIZE, WINDOW_STRIDE
+from config_voice import DATA_DIR, MODEL_PATH, WINDOW_SIZE, WINDOW_STRIDE
 from model import GestureLSTM
 
 BATCH_SIZE = 32
