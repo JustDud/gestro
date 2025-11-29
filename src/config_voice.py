@@ -19,7 +19,7 @@ WINDOW_SIZE = int(os.getenv("WINDOW_SIZE", "20"))
 WINDOW_STRIDE = int(os.getenv("WINDOW_STRIDE", "2"))
 PREDICTION_STABILITY = int(os.getenv("PREDICTION_STABILITY", "4"))
 CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.6"))
-ANNOUNCEMENT_COOLDOWN_SECONDS = float(os.getenv("ANNOUNCEMENT_COOLDOWN_SECONDS", "1.0"))
+ANNOUNCEMENT_COOLDOWN_SECONDS = float(os.getenv("ANNOUNCEMENT_COOLDOWN_SECONDS", "2.0"))
 
 # ------------------------ TTS (ElevenLabs) ------------------------
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
