@@ -8,7 +8,6 @@ import mediapipe as mp
 import json
 from collections import deque, Counter
 
-from tts_elevenlabs import speak_gesture
 from config import (
     CONF_THRESHOLD,
     MODEL_PATH,
@@ -97,7 +96,6 @@ with mp_holistic.Holistic(
                     if count >= PREDICTION_STABILITY:
                         gesture = idx_to_label[most_common]
                         print(f"Detected gesture: {gesture}")
-                        speak_gesture(gesture)
                         prediction_buffer.clear()
                 else:
                     prediction_buffer.clear()
