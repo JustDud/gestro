@@ -10,6 +10,7 @@ venv/
 
 # OS / tooling noise
 .DS_Store
+node_modules/
 
 # Python packaging / build
 build/

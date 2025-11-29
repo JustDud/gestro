@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from typing import Optional
 
 import requests
@@ -16,6 +17,7 @@ from config_voice import (
     ELEVENLABS_MODEL_ID,
     ELEVENLABS_VOICE_ID,
     GESTURE_TO_TEXT,
+    TTS_CACHE_MAX_ITEMS,
     TTS_REPEAT_COOLDOWN_SECONDS,
     TTS_TIMEOUT_SECONDS,
 )
@@ -30,6 +32,7 @@ _last_spoken_at: Optional[float] = None
 _last_enqueued_text: Optional[str] = None
 _last_enqueued_at: Optional[float] = None
 _state_lock = threading.Lock()
+_audio_cache: "OrderedDict[str, bytes]" = OrderedDict()
 _tts_queue: "queue.Queue[str]" = queue.Queue()
 _worker_started = False
 
@@ -65,7 +68,7 @@ def speak_gesture(gesture: str) -> None:
                 return
         _last_enqueued_text = text
         _last_enqueued_at = now
-
+        _clear_pending_queue()
     _tts_queue.put(text)
 
 
@@ -90,6 +93,28 @@ def _fetch_tts_audio(text: str) -> bytes:
     if not response.content:
         raise ValueError("Empty ElevenLabs response.")
     return response.content
+
+
+def _get_audio_bytes(text: str) -> bytes:
+    """
+    Return synthesized speech for the provided text, caching recent clips.
+    The cache keeps latency low for repeated gestures by reusing MP3 bytes.
+    """
+    with _state_lock:
+        cached = _audio_cache.get(text)
+        if cached is not None:
+            _audio_cache.move_to_end(text)
+            return cached
+
+    audio_bytes = _fetch_tts_audio(text)
+    if not audio_bytes:
+        return audio_bytes
+
+    with _state_lock:
+        _audio_cache[text] = audio_bytes
+        while len(_audio_cache) > max(TTS_CACHE_MAX_ITEMS, 0):
+            _audio_cache.popitem(last=False)
+    return audio_bytes
 
 
 def _play_audio_bytes(audio_bytes: bytes) -> bool:
@@ -142,7 +167,7 @@ def _worker_loop():
     while True:
         text = _tts_queue.get()
         try:
-            audio_bytes = _fetch_tts_audio(text)
+            audio_bytes = _get_audio_bytes(text)
             if not audio_bytes:
                 logger.error("No audio returned for text '%s'.", text)
                 continue
@@ -155,8 +180,15 @@ def _worker_loop():
                 logger.warning("Could not play audio for text '%s'.", text)
         except Exception as exc:  # noqa: BLE001
             logger.error("ElevenLabs TTS failed for '%s': %s", text, exc)
-        finally:
-            _tts_queue.task_done()
+
+
+def _clear_pending_queue() -> None:
+    """Drop queued phrases to avoid long delays when gestures change quickly."""
+    try:
+        while True:
+            _tts_queue.get_nowait()
+    except queue.Empty:
+        return
 
 
 def _start_worker_if_needed():

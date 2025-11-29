@@ -29,6 +29,8 @@ ELEVENLABS_MODEL_ID = os.getenv("ELEVENLABS_MODEL_ID", "eleven_multilingual_v2")
 TTS_TIMEOUT_SECONDS = float(os.getenv("TTS_TIMEOUT_SECONDS", "10"))
 # Avoid repeating the same gesture audio within this cooldown window (seconds).
 TTS_REPEAT_COOLDOWN_SECONDS = float(os.getenv("TTS_REPEAT_COOLDOWN_SECONDS", "1.5"))
+# Cache synthesized clips to avoid repeated network calls for common gestures.
+TTS_CACHE_MAX_ITEMS = int(os.getenv("TTS_CACHE_MAX_ITEMS", "6"))
 
 # Map gesture labels to spoken text. Adjust to match your label_map.json.
 GESTURE_TO_TEXT = {
