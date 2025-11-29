@@ -2,15 +2,16 @@
 
 import logging
 import os
+import queue
 import subprocess
 import tempfile
+import threading
 import time
 from typing import Optional
 
 import requests
 
 from config_voice import (
-    DEFAULT_GESTURE_TEXT,
     ELEVENLABS_API_KEY,
     ELEVENLABS_MODEL_ID,
     ELEVENLABS_VOICE_ID,
@@ -26,20 +27,25 @@ AUDIO_MIME_TYPE = "audio/mpeg"
 
 _last_spoken_text: Optional[str] = None
 _last_spoken_at: Optional[float] = None
+_last_enqueued_text: Optional[str] = None
+_last_enqueued_at: Optional[float] = None
+_state_lock = threading.Lock()
+_tts_queue: "queue.Queue[str]" = queue.Queue()
+_worker_started = False
 
 
 def speak_gesture(gesture: str) -> None:
-    """Convert a gesture label to speech via ElevenLabs; errors are logged quietly."""
-    text = GESTURE_TO_TEXT.get(gesture, DEFAULT_GESTURE_TEXT)
+    """
+    Convert a gesture label to speech via ElevenLabs, non-blocking.
+    Enqueues playback on a background worker to avoid freezing the CV loop.
+    """
+    global _last_enqueued_text, _last_enqueued_at
+
+    text = GESTURE_TO_TEXT.get(gesture)
     if not text:
+        # Unknown gesture: do not play anything.
         logger.debug("Gesture '%s' not mapped to text; skipping TTS.", gesture)
         return
-
-    global _last_spoken_text, _last_spoken_at
-    now = time.monotonic()
-    if _last_spoken_text == text and _last_spoken_at is not None:
-        if now - _last_spoken_at < TTS_REPEAT_COOLDOWN_SECONDS:
-            return
 
     if not ELEVENLABS_API_KEY or not ELEVENLABS_VOICE_ID:
         logger.warning(
@@ -47,21 +53,20 @@ def speak_gesture(gesture: str) -> None:
         )
         return
 
-    try:
-        audio_bytes = _fetch_tts_audio(text)
-    except Exception as exc:  # noqa: BLE001
-        logger.error("ElevenLabs TTS failed: %s", exc)
-        return
+    _start_worker_if_needed()
 
-    if not audio_bytes:
-        logger.error("No audio returned for gesture '%s'.", gesture)
-        return
+    now = time.monotonic()
+    with _state_lock:
+        if _last_spoken_text == text and _last_spoken_at is not None:
+            if now - _last_spoken_at < TTS_REPEAT_COOLDOWN_SECONDS:
+                return
+        if _last_enqueued_text == text and _last_enqueued_at is not None:
+            if now - _last_enqueued_at < TTS_REPEAT_COOLDOWN_SECONDS:
+                return
+        _last_enqueued_text = text
+        _last_enqueued_at = now
 
-    if not _play_audio_bytes(audio_bytes):
-        logger.warning("Could not play audio for gesture '%s'.", gesture)
-    else:
-        _last_spoken_text = text
-        _last_spoken_at = now
+    _tts_queue.put(text)
 
 
 def _fetch_tts_audio(text: str) -> bytes:
@@ -130,3 +135,34 @@ def _play_file(file_path: str) -> bool:
     except Exception as exc:  # noqa: BLE001
         logger.debug("Audio playback fallback failed: %s", exc)
         return False
+
+
+def _worker_loop():
+    global _last_spoken_text, _last_spoken_at
+    while True:
+        text = _tts_queue.get()
+        try:
+            audio_bytes = _fetch_tts_audio(text)
+            if not audio_bytes:
+                logger.error("No audio returned for text '%s'.", text)
+                continue
+
+            if _play_audio_bytes(audio_bytes):
+                with _state_lock:
+                    _last_spoken_text = text
+                    _last_spoken_at = time.monotonic()
+            else:
+                logger.warning("Could not play audio for text '%s'.", text)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("ElevenLabs TTS failed for '%s': %s", text, exc)
+        finally:
+            _tts_queue.task_done()
+
+
+def _start_worker_if_needed():
+    global _worker_started
+    if _worker_started:
+        return
+    worker = threading.Thread(target=_worker_loop, daemon=True)
+    worker.start()
+    _worker_started = True
