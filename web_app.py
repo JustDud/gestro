@@ -3,11 +3,12 @@ import json
 import os
 import sys
 from pathlib import Path
+import threading
 
 import cv2
 import mediapipe as mp
 import torch
-from flask import Flask, Response, render_template, send_from_directory
+from flask import Flask, Response, render_template, send_from_directory, request
 
 # Paths
 ROOT_DIR = Path(__file__).resolve().parent
@@ -56,6 +57,7 @@ model.eval()
 # ------------------------ BUFFERS ------------------------
 frame_buffer = deque(maxlen=WINDOW_SIZE)
 prediction_buffer = deque(maxlen=PREDICTION_STABILITY)
+STOP_EVENT = threading.Event()
 
 
 def hands_present(results):
@@ -65,6 +67,7 @@ def hands_present(results):
 
 def generate_frames():
     """Stream webcam frames with inference overlays as MJPEG."""
+    STOP_EVENT.clear()
     cap = cv2.VideoCapture(0)
     mp_holistic = mp.solutions.holistic
 
@@ -75,7 +78,7 @@ def generate_frames():
         min_detection_confidence=0.5,
         min_tracking_confidence=0.5,
     ) as holistic:
-        while cap.isOpened():
+        while cap.isOpened() and not STOP_EVENT.is_set():
             ret, frame = cap.read()
             if not ret:
                 continue
@@ -152,9 +155,18 @@ def assets(path):
 
 @app.route("/video_feed")
 def video_feed():
+    STOP_EVENT.clear()
     return Response(
         generate_frames(), mimetype="multipart/x-mixed-replace; boundary=frame"
     )
+
+
+@app.route("/stop_infer", methods=["POST"])
+def stop_infer():
+    STOP_EVENT.set()
+    frame_buffer.clear()
+    prediction_buffer.clear()
+    return ("stopped", 200)
 
 
 if __name__ == "__main__":

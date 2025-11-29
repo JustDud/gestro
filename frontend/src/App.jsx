@@ -439,6 +439,16 @@ const GestureProApp = () => {
     setShowFeed(true);
   };
 
+  const stopLiveFeed = async () => {
+    setShowFeed(false);
+    setFeedUrl('');
+    try {
+      await fetch('/stop_infer', { method: 'POST' });
+    } catch (e) {
+      console.error('Failed to stop inference', e);
+    }
+  };
+
   const currentProfile = profiles[activeProfile];
 
   const particleOffsets = [
@@ -550,7 +560,7 @@ const GestureProApp = () => {
                     <motion.button
                       whileHover={{ scale: 1.05, y: -2 }}
                       transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                      onClick={() => { setShowFeed(false); setFeedUrl(''); }}
+                      onClick={stopLiveFeed}
                       className="flex items-center gap-2 px-6 py-3 rounded-full font-semibold border border-[rgba(44,40,37,0.12)] text-[var(--text-primary)] bg-white hover:bg-[var(--surface-cream)] transition-all"
                     >
                       <Pause className="w-5 h-5" />
