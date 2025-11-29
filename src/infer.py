@@ -17,7 +17,7 @@ from config_voice import (
     WINDOW_SIZE,
 )
 
-# Silence noisy protobuf warning emitted by mediapipe deps.
+# Silence noisy protobuf warnings from MediaPipe
 warnings.filterwarnings(
     "ignore",
     message="SymbolDatabase.GetPrototype.*",
@@ -27,16 +27,17 @@ warnings.filterwarnings(
 
 # ------------------------ CONFIG ------------------------
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+HISTORY_SIZE = 10           # frames to consider for smoothing
 
 # ------------------------ LABELS ------------------------
 with open("label_map.json", "r") as f:
     label_map = json.load(f)
 idx_to_label = {int(k): v for k, v in label_map.items()}
+num_classes = len(idx_to_label)
 
 # ------------------------ MODEL ------------------------
 dummy_input = torch.zeros((1, WINDOW_SIZE, KEYPOINT_VECTOR_LENGTH))
 input_size = dummy_input.size(2)
-num_classes = len(idx_to_label)
 
 model = GestureLSTM(input_size=input_size, num_classes=num_classes).to(DEVICE)
 model.load_state_dict(torch.load(MODEL_PATH, map_location=DEVICE))
@@ -44,7 +45,10 @@ model.eval()
 
 # ------------------------ BUFFERS ------------------------
 frame_buffer = deque(maxlen=WINDOW_SIZE)
-prediction_buffer = deque(maxlen=PREDICTION_STABILITY)
+gesture_history = deque(maxlen=HISTORY_SIZE)
+last_announced = None
+candidate_label = None
+candidate_repeat_count = 0
 
 # ------------------------ HELPERS ------------------------
 def hands_present(results):
@@ -73,14 +77,17 @@ with mp_holistic.Holistic(
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         results = holistic.process(rgb)
 
-        # Draw landmarks on screen
+        # Draw landmarks
         frame = draw_landmarks(frame, results)
         cv2.imshow("Gesture Recognition", frame)
 
-        # Skip prediction if no hands detected
+        # Reset buffers if no hands
         if not hands_present(results):
             frame_buffer.clear()
-            prediction_buffer.clear()
+            gesture_history.clear()
+            last_announced = None
+            candidate_label = None
+            candidate_repeat_count = 0
             if cv2.waitKey(1) & 0xFF == ord('q'):
                 break
             continue
@@ -99,17 +106,34 @@ with mp_holistic.Holistic(
                 conf = conf.item()
                 pred_idx = pred_idx.item()
 
-                if conf >= CONF_THRESHOLD:
-                    prediction_buffer.append(pred_idx)
-                    most_common, count = Counter(prediction_buffer).most_common(1)[0]
+            # Only consider confident predictions
+            if conf >= CONF_THRESHOLD:
+                gesture_history.append(pred_idx)
+                # Require a stable majority vote before announcing the gesture aloud.
+                most_common, _ = Counter(gesture_history).most_common(1)[0]
+                label = idx_to_label[most_common]
 
-                    if count >= PREDICTION_STABILITY:
-                        gesture = idx_to_label[most_common]
-                        print(f"Detected gesture: {gesture}")
-                        speak_gesture(gesture)
-                        prediction_buffer.clear()
+                if most_common == candidate_label:
+                    candidate_repeat_count += 1
                 else:
-                    prediction_buffer.clear()
+                    candidate_label = most_common
+                    candidate_repeat_count = 1
+
+                if candidate_repeat_count <= PREDICTION_STABILITY:
+                    print(
+                        f"Gesture candidate '{label}' "
+                        f"({candidate_repeat_count}/{PREDICTION_STABILITY})"
+                    )
+
+                if candidate_repeat_count >= PREDICTION_STABILITY:
+                    if most_common != last_announced:
+                        print(f"Gesture confirmed: {label}")
+                        speak_gesture(label)
+                        last_announced = most_common
+
+                    candidate_label = None
+                    candidate_repeat_count = 0
+                    gesture_history.clear()
 
         # Exit
         if cv2.waitKey(1) & 0xFF == ord('q'):
