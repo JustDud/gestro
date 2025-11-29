@@ -9,7 +9,7 @@ import json
 from collections import deque, Counter
 
 from tts_elevenlabs import speak_gesture
-from config import (
+from config_voice import (
     CONF_THRESHOLD,
     MODEL_PATH,
     PREDICTION_STABILITY,
