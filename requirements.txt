@@ -17,3 +17,9 @@ pandas>=2.2.0
 
 # optional TTS / later (ElevenLabs)
 elevenlabs>=0.2.1
+<<<<<<< Updated upstream
+=======
+
+# web
+Flask>=3.0.3
+>>>>>>> Stashed changes
