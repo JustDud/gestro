@@ -7,11 +7,14 @@ from model import GestureLSTM
 import mediapipe as mp
 import json
 import warnings
+import time
 from collections import deque, Counter
 
 from tts_elevenlabs import speak_gesture
 from config_voice import (
+    ANNOUNCEMENT_COOLDOWN_SECONDS,
     CONF_THRESHOLD,
+    ENABLED_GESTURES,
     MODEL_PATH,
     PREDICTION_STABILITY,
     WINDOW_SIZE,
@@ -49,6 +52,7 @@ gesture_history = deque(maxlen=HISTORY_SIZE)
 last_announced = None
 candidate_label = None
 candidate_repeat_count = 0
+announcement_cooldown_until = 0.0
 
 # ------------------------ HELPERS ------------------------
 def hands_present(results):
@@ -88,6 +92,17 @@ with mp_holistic.Holistic(
             last_announced = None
             candidate_label = None
             candidate_repeat_count = 0
+            announcement_cooldown_until = 0.0
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
+            continue
+
+        # Hold off on new predictions for a short window after speaking a gesture.
+        if time.monotonic() < announcement_cooldown_until:
+            frame_buffer.clear()
+            gesture_history.clear()
+            candidate_label = None
+            candidate_repeat_count = 0
             if cv2.waitKey(1) & 0xFF == ord('q'):
                 break
             continue
@@ -108,6 +123,14 @@ with mp_holistic.Holistic(
 
             # Only consider confident predictions
             if conf >= CONF_THRESHOLD:
+                label = idx_to_label[pred_idx]
+
+                if label not in ENABLED_GESTURES:
+                    # Ignore gestures we do not want to announce.
+                    candidate_label = None
+                    candidate_repeat_count = 0
+                    continue
+
                 gesture_history.append(pred_idx)
                 # Require a stable majority vote before announcing the gesture aloud.
                 most_common, _ = Counter(gesture_history).most_common(1)[0]
@@ -126,10 +149,13 @@ with mp_holistic.Holistic(
                     )
 
                 if candidate_repeat_count >= PREDICTION_STABILITY:
+                    now = time.monotonic()
                     if most_common != last_announced:
                         print(f"Gesture confirmed: {label}")
                         speak_gesture(label)
                         last_announced = most_common
+
+                    announcement_cooldown_until = now + ANNOUNCEMENT_COOLDOWN_SECONDS
 
                     candidate_label = None
                     candidate_repeat_count = 0

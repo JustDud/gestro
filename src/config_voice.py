@@ -19,6 +19,7 @@ WINDOW_SIZE = int(os.getenv("WINDOW_SIZE", "20"))
 WINDOW_STRIDE = int(os.getenv("WINDOW_STRIDE", "2"))
 PREDICTION_STABILITY = int(os.getenv("PREDICTION_STABILITY", "4"))
 CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.6"))
+ANNOUNCEMENT_COOLDOWN_SECONDS = float(os.getenv("ANNOUNCEMENT_COOLDOWN_SECONDS", "1.0"))
 
 # ------------------------ TTS (ElevenLabs) ------------------------
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
@@ -34,9 +35,10 @@ GESTURE_TO_TEXT = {
     "yes": "Yes",
     "no": "No",
     "sorry": "Sorry",
-    "please": "Please",
-    "good afternoon": "Good afternoon",
 }
+
+# Gestures in this set are eligible for announcements/inference smoothing.
+ENABLED_GESTURES = set(GESTURE_TO_TEXT.keys())
 
 # Fallback phrase if a gesture label is missing from GESTURE_TO_TEXT.
 DEFAULT_GESTURE_TEXT = "Unknown gesture"
