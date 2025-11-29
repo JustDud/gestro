@@ -13,10 +13,12 @@ if load_dotenv:
 
 # ------------------------ MODEL / INFERENCE ------------------------
 # Override these with environment variables if you need different values.
-MODEL_PATH = os.getenv("MODEL_PATH", "gesture_model.pth")
-WINDOW_SIZE = int(os.getenv("WINDOW_SIZE", "30"))
-PREDICTION_STABILITY = int(os.getenv("PREDICTION_STABILITY", "5"))
-CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.8"))
+MODEL_PATH = os.getenv("MODEL_PATH", "models/classifier.pth")
+DATA_DIR = os.getenv("DATA_DIR", "data/raw")
+WINDOW_SIZE = int(os.getenv("WINDOW_SIZE", "20"))
+WINDOW_STRIDE = int(os.getenv("WINDOW_STRIDE", "2"))
+PREDICTION_STABILITY = int(os.getenv("PREDICTION_STABILITY", "4"))
+CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.6"))
 
 # ------------------------ TTS (ElevenLabs) ------------------------
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
