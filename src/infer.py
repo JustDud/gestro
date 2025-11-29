@@ -6,6 +6,7 @@ from keypoints import extract_keypoints, KEYPOINT_VECTOR_LENGTH
 from model import GestureLSTM
 import mediapipe as mp
 import json
+import warnings
 from collections import deque, Counter
 
 from tts_elevenlabs import speak_gesture
@@ -14,6 +15,14 @@ from config_voice import (
     MODEL_PATH,
     PREDICTION_STABILITY,
     WINDOW_SIZE,
+)
+
+# Silence noisy protobuf warning emitted by mediapipe deps.
+warnings.filterwarnings(
+    "ignore",
+    message="SymbolDatabase.GetPrototype.*",
+    category=UserWarning,
+    module="google.protobuf.symbol_database",
 )
 
 # ------------------------ CONFIG ------------------------
