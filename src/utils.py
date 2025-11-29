@@ -36,3 +36,4 @@ def draw_landmarks(frame, results):
             mp_drawing.DrawingSpec(color=(245,66,230), thickness=2)
         )
     return frame
+
