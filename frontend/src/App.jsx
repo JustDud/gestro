@@ -3,9 +3,9 @@ import {
   Sparkles,
   Play,
   Pause,
-  Volume2,
   Hand,
   MessageSquare,
+  Volume2,
   ArrowRight,
   Coffee,
   Briefcase,
@@ -15,7 +15,8 @@ import {
   GraduationCap,
   Globe,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useScroll, useTransform, useMotionValue, useSpring } from 'framer-motion';
+import { useInView } from 'react-intersection-observer';
 
 const CountUp = ({ end, duration = 1.6, suffix = '', prefix = '' }) => {
   const [count, setCount] = useState(0);
@@ -166,42 +167,265 @@ const FloatingBlob = ({ delay = 0, gradient }) => (
   />
 );
 
-const GestureProApp = () => {
-  const [isDetecting, setIsDetecting] = useState(true);
-  const [detectedSign, setDetectedSign] = useState("I'd like a coffee, please.");
-  const [confidence, setConfidence] = useState(0.92);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [activeProfile, setActiveProfile] = useState(0);
-  const [scrolled, setScrolled] = useState(false);
-  const detectionIntervalRef = useRef(null);
+// Smooth background + opacity transitions between sections.
+const AppleStyleSection = ({ children, bgColor, nextBgColor, id }) => {
+  const ref = useRef(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] });
+  const backgroundColor = useTransform(scrollYProgress, [0, 1], [bgColor, nextBgColor]);
+  const opacity = useTransform(scrollYProgress, [0, 0.5, 1], [1, 0.9, 1]);
 
-  const phrases = [
-    { text: "I'd like a coffee, please.", conf: 0.92 },
-    { text: 'Where are the washrooms?', conf: 0.88 },
-    { text: 'Can we start the meeting?', conf: 0.9 },
-    { text: 'Thank you for your help!', conf: 0.94 },
-  ];
+  return (
+    <motion.section
+      id={id}
+      ref={ref}
+      style={{ backgroundColor, opacity }}
+      className="relative min-h-screen overflow-hidden transition-all duration-1000"
+    >
+      {children}
+    </motion.section>
+  );
+};
 
-  const triggerPhrase = () => {
-    const phrase = phrases[Math.floor(Math.random() * phrases.length)];
-    setDetectedSign(phrase.text);
-    setConfidence(phrase.conf);
-    setIsPlaying(true);
-    setTimeout(() => setIsPlaying(false), 1500);
-  };
+// Fade + slide content on scroll.
+const FadeInSection = ({ children, delay = 0 }) => {
+  const [ref, inView] = useInView({ threshold: 0.3, triggerOnce: false });
+  return (
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, y: 60 }}
+      animate={inView ? { opacity: 1, y: 0 } : { opacity: 0, y: 60 }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+};
+
+// Scroll-linked movement.
+const ScrollLinkedElement = ({ children }) => {
+  const { scrollYProgress } = useScroll();
+  const y = useTransform(scrollYProgress, [0, 1], [0, -200]);
+  const scale = useTransform(scrollYProgress, [0, 0.5, 1], [1, 1.05, 1]);
+  const opacity = useTransform(scrollYProgress, [0, 0.5, 1], [1, 0.8, 1]);
+  return (
+    <motion.div style={{ y, scale, opacity, willChange: 'transform' }}>
+      {children}
+    </motion.div>
+  );
+};
+
+const AnimatedNumber = ({ end, duration = 1.6, suffix = '' }) => {
+  const [value, setValue] = useState(0);
+  const [ref, inView] = useInView({ threshold: 0.5, triggerOnce: true });
 
   useEffect(() => {
-    if (!isDetecting) return;
-    triggerPhrase();
-    detectionIntervalRef.current = setInterval(() => {
-      const phrase = phrases[Math.floor(Math.random() * phrases.length)];
-      setDetectedSign(phrase.text);
-      setConfidence(phrase.conf);
-      setIsPlaying(true);
-      setTimeout(() => setIsPlaying(false), 1500);
-    }, 3600);
-    return () => clearInterval(detectionIntervalRef.current);
-  }, [isDetecting]);
+    if (!inView) return;
+    let start;
+    const step = (ts) => {
+      if (!start) start = ts;
+      const progress = Math.min((ts - start) / (duration * 1000), 1);
+      setValue(Math.floor(end * progress));
+      if (progress < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, [inView, end, duration]);
+
+  return (
+    <span ref={ref}>
+      {value.toLocaleString()}
+      {suffix}
+    </span>
+  );
+};
+
+// Magnetic hover + tilt wrapper for stat cards.
+const TiltStatCard = ({ children }) => {
+  const [rotateX, setRotateX] = useState(0);
+  const [rotateY, setRotateY] = useState(0);
+  const handleMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    setRotateX((y - 0.5) * -12);
+    setRotateY((x - 0.5) * 12);
+  };
+  const handleMouseLeave = () => {
+    setRotateX(0);
+    setRotateY(0);
+  };
+  return (
+    <motion.div
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      animate={{ rotateX, rotateY }}
+      transition={{ type: 'spring', stiffness: 250, damping: 18 }}
+      style={{ transformStyle: 'preserve-3d', perspective: 900, willChange: 'transform' }}
+      className="relative"
+    >
+      <div className="relative" style={{ transform: 'translateZ(24px)' }}>
+        {children}
+      </div>
+    </motion.div>
+  );
+};
+
+const MagneticStatCard = ({ stat, label, detail, accent }) => {
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const springX = useSpring(x, { damping: 15, stiffness: 150 });
+  const springY = useSpring(y, { damping: 15, stiffness: 150 });
+
+  const handleMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    x.set((e.clientX - centerX) * 0.08);
+    y.set((e.clientY - centerY) * 0.08);
+  };
+
+  const handleMouseLeave = () => {
+    x.set(0);
+    y.set(0);
+  };
+
+  return (
+    <motion.div
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      style={{ x: springX, y: springY, willChange: 'transform' }}
+      className="relative bg-white/70 backdrop-blur-xl rounded-3xl p-8 border-t-4 shadow-xl cursor-pointer overflow-hidden"
+    >
+      <MorphingBackground colors={[accent.light, accent.value]} />
+      <div className="relative space-y-3">
+        <div className="text-6xl md:text-7xl font-bold bg-gradient-to-r from-gray-800 to-gray-600 bg-clip-text text-transparent">
+          <AnimatedNumber end={stat.value} suffix={stat.suffix || ''} />
+        </div>
+        <h3 className="text-2xl font-semibold">{label}</h3>
+        <p className="text-[var(--text-secondary)]">{detail}</p>
+        {stat.badge && (
+          <div className="inline-block bg-white/70 px-4 py-2 rounded-full text-sm font-medium border border-white">
+            {stat.badge}
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+};
+
+const MorphingBackground = ({ colors }) => (
+  <div className="absolute inset-0 opacity-30 rounded-3xl pointer-events-none overflow-hidden">
+    <svg className="w-full h-full">
+      <defs>
+        <linearGradient id="morphGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={colors[0]} />
+          <stop offset="100%" stopColor={colors[1]} />
+        </linearGradient>
+      </defs>
+      <motion.path
+        d="M0,50 Q25,25 50,50 T100,50 L100,100 L0,100 Z"
+        fill="url(#morphGradient)"
+        animate={{
+          d: [
+            'M0,50 Q25,25 50,50 T100,50 L100,100 L0,100 Z',
+            'M0,70 Q25,50 50,70 T100,70 L100,100 L0,100 Z',
+            'M0,50 Q25,25 50,50 T100,50 L100,100 L0,100 Z',
+          ],
+        }}
+        transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+      />
+    </svg>
+  </div>
+);
+
+const StatsGrid = ({ stats }) => {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 auto-rows-[1fr] gap-6">
+      {stats.map((stat, i) => {
+        const accent = accentColors.find((c) => c.name === stat.accent) || accentColors[0];
+        const gridCol = stat.cols || 4; // spans within the 12-col layout
+        const gridRow = stat.rows || 1;
+        return (
+          <motion.div
+            key={stat.label}
+            initial={{ opacity: 0, scale: 0.9, y: 30 }}
+            whileInView={{ opacity: 1, scale: 1, y: 0 }}
+            viewport={{ once: true, margin: '-80px' }}
+            transition={{ duration: 0.6, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+            className="col-span-12 md:col-span-6"
+            style={{
+              willChange: 'transform',
+              gridColumn: `span ${gridCol} / span ${gridCol}`,
+              gridRow: `span ${gridRow} / span ${gridRow}`,
+            }}
+          >
+            <TiltStatCard>
+              <MagneticStatCard stat={stat} label={stat.label} detail={stat.detail} accent={accent} />
+            </TiltStatCard>
+          </motion.div>
+        );
+      })}
+    </div>
+  );
+};
+
+const CreativeRunningLine = () => {
+  const items = [
+    { icon: '🤝', text: 'Only 2% offer BSL', color: '#C8D5B9' },
+    { icon: '💷', text: '£249B market', color: '#D4C5E2' },
+    { icon: '⏰', text: '£40-60/hour interpreters', color: '#F4D7DA' },
+    { icon: '👥', text: '151,000 BSL users', color: '#FADEC9' },
+    { icon: '💡', text: '0.8s translation', color: '#D1E3F0' },
+  ];
+
+  return (
+    <div className="relative overflow-hidden bg-gradient-to-r from-[#FEFDFB] via-[#F9F7F4] to-[#FEFDFB] py-8 border-y-2 border-orange-100">
+      <motion.div
+        className="absolute inset-0"
+        style={{ background: 'linear-gradient(90deg, transparent, rgba(255,155,130,0.12), transparent)' }}
+        animate={{ x: ['-100%', '100%'] }}
+        transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
+      />
+      <motion.div
+        className="flex gap-12 whitespace-nowrap px-6"
+        animate={{ x: ['0%', '-50%'] }}
+        transition={{ duration: 28, repeat: Infinity, ease: 'linear' }}
+      >
+        {[...items, ...items].map((item, i) => (
+          <div
+            key={i}
+            className="flex items-center gap-4 px-6 py-3 rounded-full bg-white/70 backdrop-blur-sm border border-gray-100 shadow-lg"
+            style={{ borderTop: `3px solid ${item.color}` }}
+          >
+            <motion.span
+              className="text-4xl"
+              animate={{ rotate: [0, 10, -10, 0], scale: [1, 1.15, 1] }}
+              transition={{ duration: 2, repeat: Infinity, delay: i * 0.15 }}
+            >
+              {item.icon}
+            </motion.span>
+            <span
+              className="text-2xl font-bold"
+              style={{
+                fontFamily: "'Outfit', sans-serif",
+                background: `linear-gradient(135deg, #2C2825, ${item.color})`,
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+              }}
+            >
+              {item.text}
+            </span>
+          </div>
+        ))}
+      </motion.div>
+    </div>
+  );
+};
+
+const GestureProApp = () => {
+  const [scrolled, setScrolled] = useState(false);
+  const [showFeed, setShowFeed] = useState(false);
+  const [feedUrl, setFeedUrl] = useState('');
+  const [activeProfile, setActiveProfile] = useState(0);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 120);
@@ -209,15 +433,10 @@ const GestureProApp = () => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const toggleDetect = () => {
-    if (isDetecting) {
-      setIsDetecting(false);
-      setIsPlaying(false);
-      clearInterval(detectionIntervalRef.current);
-    } else {
-      setIsDetecting(true);
-      triggerPhrase();
-    }
+  const startLiveFeed = () => {
+    // Bust cache so each start reopens the MJPEG stream.
+    setFeedUrl(`/video_feed?ts=${Date.now()}`);
+    setShowFeed(true);
   };
 
   const currentProfile = profiles[activeProfile];
@@ -282,8 +501,8 @@ const GestureProApp = () => {
         )}
       </AnimatePresence>
 
-      {/* Hero */}
-      <section id="stories" className="relative min-h-screen bg-gradient-to-br from-[var(--bg-primary)] to-[var(--bg-secondary)] overflow-hidden">
+      {/* Live camera only with parallax */}
+      <AppleStyleSection id="stories" bgColor="#FFF9F0" nextBgColor="#FFF5E8">
         <div className="absolute inset-0">
           {[
             { color: 'rgba(200, 213, 185, 0.15)', size: 600, delay: 0 },
@@ -302,442 +521,205 @@ const GestureProApp = () => {
 
         <div className="relative z-10 pt-32 pb-20">
           <div className="container">
-            <motion.div
-              initial={{ opacity: 0, y: 60 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
-              className="text-center mb-20"
-            >
-              <div className="inline-flex items-center gap-2 bg-white/60 backdrop-blur-sm px-6 py-3 rounded-full mb-8 border border-gray-200">
-                <span className="text-sm font-medium text-gray-700">✨ Warm, human-first communication</span>
-              </div>
+            <ScrollLinkedElement>
+              <FadeInSection>
+                <div className="text-center mb-10">
+                  <div className="inline-flex items-center gap-2 bg-white/60 backdrop-blur-sm px-6 py-3 rounded-full mb-6 border border-gray-200">
+                    <span className="text-sm font-medium text-gray-700">✨ Live interpreter</span>
+                  </div>
+                  <h1 className="text-5xl md:text-6xl font-bold leading-tight mb-4">
+                    Start your live gesture view
+                  </h1>
+                  <p className="text-xl text-[var(--text-secondary)] max-w-3xl mx-auto">
+                    Open the camera feed and run real-time inference powered by infer.py.
+                  </p>
+                </div>
+              </FadeInSection>
 
-              <h1 className="text-6xl md:text-7xl lg:text-8xl font-bold leading-tight mb-6">
-                Full-screen AI interpreter
-                <br />
-                <span className="bg-gradient-to-r from-[var(--brand-coral)] via-[var(--brand-peach)] to-[var(--brand-apricot)] bg-clip-text text-transparent">
-                  for every warm interaction.
-                </span>
-              </h1>
-
-              <p className="text-2xl text-[var(--text-secondary)] max-w-4xl mx-auto mb-12">
-                Gesture instantly translates sign to voice with playful, premium micro-interactions that feel like a friend, not a tool.
-              </p>
-
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 1 }}
-                className="flex items-center justify-center gap-2 text-[var(--text-secondary)]"
-              >
-                <Hand className="w-5 h-5 text-[var(--accent-orange)]" />
-                <span className="text-sm">Watch the bubble appear as we detect signs.</span>
-              </motion.div>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 1, delay: 0.3 }}
-              className="relative max-w-5xl mx-auto"
-            >
-              <div className="relative aspect-video rounded-3xl overflow-hidden bg-white shadow-2xl border border-gray-200">
-                <div className="w-full h-full bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center">
-                  <div className="text-center">
-                    <motion.div animate={{ y: [0, -10, 0] }} transition={{ duration: 2, repeat: Infinity }}>
-                      <Sparkles className="w-24 h-24 text-gray-300 mx-auto mb-6" />
-                    </motion.div>
-                    <button
-                      className="group bg-gradient-to-r from-[var(--brand-coral)] to-[var(--brand-apricot)] text-white px-10 py-5 rounded-full font-bold text-xl shadow-2xl hover:shadow-[0_20px_60px_rgba(255,155,130,0.4)] transition-all hover:scale-105 inline-flex items-center gap-3"
-                      onClick={toggleDetect}
+              <FadeInSection delay={0.1}>
+                <div className="max-w-5xl mx-auto glass-card rounded-3xl border border-[rgba(44,40,37,0.08)] p-6 shadow-xl">
+                  <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
+                    <motion.button
+                      whileHover={{ scale: 1.05, y: -2, boxShadow: '0 20px 48px rgba(255,155,130,0.35)' }}
+                      transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+                      onClick={startLiveFeed}
+                      className="flex items-center gap-2 bg-gradient-to-r from-[var(--brand-coral)] to-[var(--brand-apricot)] text-white px-6 py-3 rounded-full font-semibold shadow-[0_16px_32px_rgba(255,155,130,0.25)]"
                     >
-                      {isDetecting ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6" />}
-                      {isDetecting ? 'Pause live view' : 'Start live demo'}
-                      <motion.span animate={{ x: [0, 5, 0] }} transition={{ duration: 1.5, repeat: Infinity }}>
-                        →
-                      </motion.span>
-                    </button>
+                      {showFeed ? <span>Restart Feed</span> : <><Play className="w-5 h-5" /> <span>Start Live View</span></>}
+                    </motion.button>
+                    <motion.button
+                      whileHover={{ scale: 1.05, y: -2 }}
+                      transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+                      onClick={() => { setShowFeed(false); setFeedUrl(''); }}
+                      className="flex items-center gap-2 px-6 py-3 rounded-full font-semibold border border-[rgba(44,40,37,0.12)] text-[var(--text-primary)] bg-white hover:bg-[var(--surface-cream)] transition-all"
+                    >
+                      <Pause className="w-5 h-5" />
+                      Stop
+                    </motion.button>
                   </div>
-                </div>
-
-                {/* Live badge */}
-                <div className="absolute top-6 right-6 z-20">
-                  <div className="relative">
-                    <motion.div
-                      className="absolute inset-0 bg-gradient-to-r from-[var(--live)] to-[var(--success)] rounded-full blur-xl"
-                      animate={{ scale: [1, 1.15, 1], rotate: [0, 90, 0] }}
-                      transition={{ duration: 3, repeat: Infinity }}
-                    />
-                    <div className="relative bg-white/90 backdrop-blur-sm rounded-full px-6 py-3 flex items-center gap-3 shadow-lg border border-white/60">
-                      <motion.div
-                        className="w-3 h-3 bg-[var(--live)] rounded-full"
-                        animate={{ scale: [1, 1.3, 1] }}
-                        transition={{ duration: 1, repeat: Infinity }}
+                  <div className="relative overflow-hidden rounded-2xl border border-[rgba(44,40,37,0.06)] bg-white/60 min-h-[320px] flex items-center justify-center">
+                    {showFeed ? (
+                      <img
+                        src={feedUrl}
+                        alt="Live gesture feed"
+                        className="w-full h-full object-contain"
                       />
-                      <span className="font-semibold text-[var(--text-primary)]">LIVE</span>
-                      <div className="text-xs text-[var(--text-secondary)]">Confidence {Math.round(confidence * 100)}%</div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Detection bubble */}
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div className="relative">
-                    <svg className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden>
-                      <defs>
-                        <filter id="roughen">
-                          <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="2" result="noise" />
-                          <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" />
-                        </filter>
-                      </defs>
-                      <circle
-                        cx="50%"
-                        cy="50%"
-                        r="140"
-                        stroke="#FF9F43"
-                        strokeWidth="3"
-                        fill="none"
-                        strokeDasharray="8,8"
-                        style={{ filter: 'url(#roughen)' }}
-                      />
-                    </svg>
-
-                    {isDetecting && (
-                      <div className="absolute inset-0">
-                        {particleOffsets.map((pos, i) => (
-                          <motion.div
-                            key={i}
-                            className="absolute"
-                            style={{ left: `calc(50% + ${pos.x}px)`, top: `calc(50% + ${pos.y}px)` }}
-                            initial={{ y: 0, opacity: 1, scale: 0 }}
-                            animate={{ y: -100, opacity: 0, scale: 1, x: Math.random() * 40 - 20 }}
-                            transition={{ duration: 2, delay: i * 0.15, repeat: Infinity }}
-                          >
-                            <span role="img" aria-label="wave">👋</span>
-                          </motion.div>
-                        ))}
+                    ) : (
+                      <div className="text-center space-y-2 text-[var(--text-secondary)]">
+                        <span role="img" aria-label="wave">👋</span>
+                        <div className="text-lg font-semibold text-[var(--text-primary)]">Click “Start Live View” to open the camera feed.</div>
+                        <div>Keep this tab active to maintain the stream.</div>
                       </div>
                     )}
-
-                    <AnimatePresence>
-                      {isDetecting && (
-                        <motion.div
-                          key={detectedSign}
-                          className="relative bg-white rounded-3xl px-8 py-6 shadow-2xl border-2 border-[rgba(200,213,185,0.3)] max-w-2xl text-center"
-                          initial={{ scale: 0.8, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          exit={{ scale: 0.9, opacity: 0 }}
-                          transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                        >
-                          <p className="text-3xl md:text-4xl font-semibold text-[var(--text-primary)] leading-snug">{detectedSign}</p>
-                          <div className="bubble-tail" />
-                          <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[rgba(167,222,186,0.25)] text-sm text-[var(--text-secondary)]">
-                            <Volume2 className="w-4 h-4 text-[var(--success)]" />
-                            Confidence {Math.round(confidence * 100)}%
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
                   </div>
                 </div>
-
-                {/* Voice ripple */}
-                {isPlaying && (
-                  <div className="absolute bottom-10 left-1/2 -translate-x-1/2">
-                    <div className="relative w-16 h-16 flex items-center justify-center">
-                      <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[var(--brand-coral)] to-[var(--brand-peach)] flex items-center justify-center text-white shadow-[0_12px_32px_rgba(255,155,130,0.20)]">
-                        <Volume2 className="w-6 h-6" />
-                      </div>
-                      {[1, 2, 3].map((i) => (
-                        <motion.div
-                          key={i}
-                          className="absolute inset-0 rounded-full border-2 border-[rgba(255,155,130,0.4)]"
-                          initial={{ scale: 0.8, opacity: 0.8 }}
-                          animate={{ scale: 2, opacity: 0 }}
-                          transition={{ duration: 2, repeat: Infinity, delay: i * 0.4 }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Waveform */}
-                {isDetecting && (
-                  <div className="absolute bottom-4 left-0 right-0 flex items-end justify-center gap-1 h-16 px-8">
-                    {Array.from({ length: 14 }).map((_, i) => (
-                      <motion.div
-                        key={i}
-                        className="w-2 rounded-full bg-gradient-to-t from-[var(--accent-peach)] to-[var(--accent-orange)]"
-                        animate={
-                          isPlaying
-                            ? { height: [`${20 + Math.random() * 20}%`, `${50 + Math.random() * 30}%`, `${25 + Math.random() * 20}%`] }
-                            : { height: '18%' }
-                        }
-                        transition={{ duration: 0.35, repeat: isPlaying ? Infinity : 0, delay: i * 0.04, ease: 'easeInOut' }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Recording controls */}
-              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-4">
-                <button className="bg-white/95 backdrop-blur-sm p-4 rounded-full shadow-xl hover:shadow-2xl transition-all">
-                  <div className="w-4 h-4 bg-red-500 rounded-full animate-pulse" />
-                </button>
-                <span className="text-sm font-medium text-gray-700 bg-white/95 backdrop-blur-sm px-4 py-2 rounded-full">
-                  Recording
-                </span>
-              </div>
-            </motion.div>
+              </FadeInSection>
+            </ScrollLinkedElement>
           </div>
         </div>
-      </section>
+      </AppleStyleSection>
 
-      {/* Stats ticker */}
-      <section className="py-6 bg-[var(--bg-accent)] border-y border-[rgba(255,159,67,0.25)]">
-        <div className="overflow-hidden">
-          <motion.div
-            className="flex gap-10 whitespace-nowrap text-[var(--text-primary)] text-sm md:text-base px-6"
-            animate={{ x: ['0%', '-50%'] }}
-            transition={{ duration: 30, repeat: Infinity, ease: 'linear' }}
-          >
-            {[...Array(2)].map((_, loopIdx) => (
-              <div className="flex items-center gap-10" key={loopIdx}>
-                <span className="flex items-center gap-2 font-semibold">
-                  🤝 <span className="underline decoration-[var(--accent-orange)] decoration-4 underline-offset-4">Only 2%</span> of UK businesses offer BSL support
-                </span>
-                <span className="flex items-center gap-2 font-semibold">
-                  💷 £249B market left unheard
-                </span>
-                <span className="flex items-center gap-2">
-                  ⏰ Interpreters cost £40-60/hour
-                </span>
-                <span className="flex items-center gap-2">
-                  🌍 151,000 BSL users waiting for access
-                </span>
-              </div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
+      <CreativeRunningLine />
 
-      {/* Customer story full section */}
-      <section className="section-block bg-gradient-to-br from-[var(--bg-primary)] to-[var(--bg-secondary)]">
-        <div className="container">
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="grid lg:grid-cols-2 gap-20 items-center"
-          >
-            {/* Portrait */}
-            <div className="relative">
-              <div className="aspect-square rounded-3xl overflow-hidden bg-gradient-to-br from-[var(--accent-sage)] to-[var(--accent-lavender)] relative shadow-2xl">
-                <img src={currentProfile.avatar} alt={currentProfile.name} className="w-full h-full object-cover" />
-                <div className="absolute top-6 right-6 bg-white/90 backdrop-blur-sm px-4 py-2 rounded-full text-sm font-medium text-gray-700">
-                  {currentProfile.badge}
+      {/* Customer story */}
+      <AppleStyleSection bgColor="#F9F7F4" nextBgColor="#FEFDFB">
+        <div className="container section-block">
+          <FadeInSection>
+            <div className="grid lg:grid-cols-2 gap-20 items-center">
+              <div className="relative">
+                <div className="aspect-square rounded-3xl overflow-hidden bg-gradient-to-br from-[var(--accent-sage)] to-[var(--accent-lavender)] relative shadow-2xl">
+                  <img src={currentProfile.avatar} alt={currentProfile.name} className="w-full h-full object-cover transition-transform duration-500 will-change-transform hover:scale-105" />
+                  <div className="absolute top-6 right-6 bg-white/90 backdrop-blur-sm px-4 py-2 rounded-full text-sm font-medium text-gray-700">
+                    {currentProfile.badge}
+                  </div>
                 </div>
+                <motion.div
+                  initial={{ opacity: 0, x: -20 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.2 }}
+                  className="absolute -bottom-10 -left-8 bg-white rounded-3xl p-6 shadow-2xl max-w-xs"
+                >
+                  <p className="text-lg italic text-gray-700">
+                    "{currentProfile.thought}"
+                  </p>
+                </motion.div>
               </div>
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.4 }}
-                className="absolute -bottom-10 -left-8 bg-white rounded-3xl p-6 shadow-2xl max-w-xs"
-              >
-                <p className="text-lg italic text-gray-700">
-                  "{currentProfile.thought}"
-                </p>
-              </motion.div>
-            </div>
 
-            {/* Info */}
-            <div className="space-y-8">
-              <div>
-                <div className="inline-flex items-center gap-2 bg-[var(--accent-sage)]/20 px-4 py-2 rounded-full mb-4">
-                  <span className="text-2xl">👋</span>
-                  <span className="text-sm font-medium text-gray-700">Meet our community</span>
+              <div className="space-y-8">
+                <div>
+                  <div className="inline-flex items-center gap-2 bg-[var(--accent-sage)]/20 px-4 py-2 rounded-full mb-4">
+                    <span className="text-2xl">👋</span>
+                    <span className="text-sm font-medium text-gray-700">Meet our community</span>
+                  </div>
+                  <h2 className="text-5xl font-bold mb-3">Hi, I'm {currentProfile.name}</h2>
+                  <p className="text-xl text-gray-600 mb-6">
+                    {currentProfile.age} • {currentProfile.location} • {currentProfile.role}
+                  </p>
                 </div>
-                <h2 className="text-5xl font-bold mb-3">Hi, I'm {currentProfile.name}</h2>
-                <p className="text-xl text-gray-600 mb-6">
-                  {currentProfile.age} • {currentProfile.location} • {currentProfile.role}
-                </p>
-              </div>
 
-              <div className="space-y-4">
-                <h3 className="text-2xl font-semibold text-gray-800">Daily challenges I face:</h3>
-                {currentProfile.challenges.map((problem, i) => (
-                  <motion.div
-                    key={problem.title}
-                    initial={{ opacity: 0, x: -20 }}
-                    whileInView={{ opacity: 1, x: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: i * 0.1 }}
-                    className="flex gap-4 p-6 bg-white/60 backdrop-blur-sm rounded-2xl border border-gray-100 hover:border-[var(--accent-sage)]/30 transition-all"
-                  >
-                    <div className="text-3xl flex-shrink-0">{problem.icon}</div>
-                    <div>
-                      <h4 className="font-semibold text-lg mb-1">{problem.title}</h4>
-                      <p className="text-gray-600">{problem.desc}</p>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
+                <div className="space-y-4">
+                  <h3 className="text-2xl font-semibold text-gray-800">Daily challenges I face:</h3>
+                  {currentProfile.challenges.map((problem, i) => (
+                    <FadeInSection key={problem.title} delay={i * 0.05}>
+                      <div className="flex gap-4 p-6 bg-white/60 backdrop-blur-sm rounded-2xl border border-gray-100 hover:-translate-y-2 transition-all hover:shadow-xl">
+                        <div className="text-3xl flex-shrink-0">{problem.icon}</div>
+                        <div>
+                          <h4 className="font-semibold text-lg mb-1">{problem.title}</h4>
+                          <p className="text-gray-600">{problem.desc}</p>
+                        </div>
+                      </div>
+                    </FadeInSection>
+                  ))}
+                </div>
 
-              <div className="flex items-center gap-3">
-                {profiles.map((profile, i) => (
-                  <button
-                    key={profile.name}
-                    onClick={() => setActiveProfile(i)}
-                    className={`w-3 h-3 rounded-full transition-all ${i === activeProfile ? 'w-6 bg-[var(--brand-coral)]' : 'bg-[var(--text-muted)]'}`}
-                    aria-label={`Profile ${i + 1}`}
-                  />
-                ))}
-              </div>
+                <div className="flex items-center gap-3">
+                  {profiles.map((profile, i) => (
+                    <button
+                      key={profile.name}
+                      onClick={() => setActiveProfile(i)}
+                      className={`w-3 h-3 rounded-full transition-all ${i === activeProfile ? 'w-6 bg-[var(--brand-coral)]' : 'bg-[var(--text-muted)]'}`}
+                      aria-label={`Profile ${i + 1}`}
+                    />
+                  ))}
+                </div>
 
-              <button className="flex items-center gap-3 bg-gradient-to-r from-[var(--brand-coral)] to-[var(--brand-apricot)] text-white px-8 py-4 rounded-full font-semibold text-lg shadow-xl hover:shadow-2xl transition-all">
-                <Play className="w-6 h-6" />
-                Hear {currentProfile.name}'s full story
-              </button>
+                <motion.button
+                  whileHover={{ scale: 1.05, y: -2 }}
+                  transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+                  className="flex items-center gap-3 bg-gradient-to-r from-[var(--brand-coral)] to-[var(--brand-apricot)] text-white px-8 py-4 rounded-full font-semibold text-lg shadow-xl hover:shadow-2xl transition-all"
+                >
+                  <Play className="w-6 h-6" />
+                  Hear {currentProfile.name}'s full story
+                </motion.button>
+              </div>
             </div>
-          </motion.div>
+          </FadeInSection>
         </div>
-      </section>
+      </AppleStyleSection>
 
       {/* How it works */}
-      <section id="how" className="section-block bg-[var(--surface-cream)]">
-        <div className="container">
+      <AppleStyleSection id="how" bgColor="#FEFDFB" nextBgColor="#F9F7F4">
+        <div className="container section-block">
           <div className="flex flex-col md:flex-row gap-14 items-center">
-            <div className="flex-1 space-y-4">
-              <div className="inline-flex px-4 py-2 rounded-full bg-[var(--surface-pearl)] border border-[rgba(212,197,226,0.5)] text-[var(--text-secondary)] text-sm">
-                How Gesture feels
+            <FadeInSection>
+              <div className="flex-1 space-y-4">
+                <div className="inline-flex px-4 py-2 rounded-full bg-[var(--surface-pearl)] border border-[rgba(212,197,226,0.5)] text-[var(--text-secondary)] text-sm">
+                  How Gesture feels
+                </div>
+                <h2 className="text-4xl md:text-5xl font-extrabold leading-tight">
+                  Warm, familiar steps
+                  <span className="block text-[var(--text-secondary)]">that mirror a natural chat.</span>
+                </h2>
+                <p className="text-lg text-[var(--text-secondary)] max-w-xl">
+                  From hand detection to voice output, each micro-interaction is designed to feel delightful and human-first.
+                </p>
+                <div className="flex items-center gap-3 text-[var(--text-secondary)]">
+                  <Sparkles className="w-5 h-5 text-[var(--brand-coral)]" />
+                  Organic blobs, hand-drawn circles, and friendly ripples guide the experience.
+                </div>
               </div>
-              <h2 className="text-4xl md:text-5xl font-extrabold leading-tight">
-                Warm, familiar steps
-                <span className="block text-[var(--text-secondary)]">that mirror a natural chat.</span>
-              </h2>
-              <p className="text-lg text-[var(--text-secondary)] max-w-xl">
-                From hand detection to voice output, each micro-interaction is designed to feel delightful and human-first.
-              </p>
-              <div className="flex items-center gap-3 text-[var(--text-secondary)]">
-                <Sparkles className="w-5 h-5 text-[var(--brand-coral)]" />
-                Organic blobs, hand-drawn circles, and friendly ripples guide the experience.
-              </div>
-            </div>
+            </FadeInSection>
 
             <div className="flex-1 space-y-6">
               {steps.map((step, idx) => (
-                <motion.div
-                  key={step.title}
-                  className="relative p-5 rounded-2xl glass-card border border-[rgba(255,155,130,0.2)]"
-                  initial={{ y: 20, opacity: 0 }}
-                  whileInView={{ y: 0, opacity: 1 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: idx * 0.1 }}
-                >
-                  <div className="absolute -left-3 -top-3 w-10 h-10 rounded-full bg-[var(--accent-peach)]/70 text-[var(--text-primary)] font-bold flex items-center justify-center">
-                    0{idx + 1}
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-[var(--bg-accent)] flex items-center justify-center text-[var(--accent-orange)]">
-                      <step.icon className="w-6 h-6" />
+                <FadeInSection key={step.title} delay={idx * 0.08}>
+                  <div className="relative p-5 rounded-2xl glass-card border border-[rgba(255,155,130,0.2)] hover:-translate-y-2 transition-all">
+                    <div className="absolute -left-3 -top-3 w-10 h-10 rounded-full bg-[var(--accent-peach)]/70 text-[var(--text-primary)] font-bold flex items-center justify-center">
+                      0{idx + 1}
                     </div>
-                    <div>
-                      <h4 className="text-xl font-semibold">{step.title}</h4>
-                      <p className="text-[var(--text-secondary)]">{step.detail}</p>
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-xl bg-[var(--bg-accent)] flex items-center justify-center text-[var(--accent-orange)]">
+                        <step.icon className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h4 className="text-xl font-semibold">{step.title}</h4>
+                        <p className="text-[var(--text-secondary)]">{step.detail}</p>
+                      </div>
                     </div>
                   </div>
-                  {idx < steps.length - 1 && (
-                    <motion.div
-                      className="absolute -right-2 top-1/2 -translate-y-1/2 text-[var(--accent-orange)]"
-                      animate={{ x: [0, 6, 0] }}
-                      transition={{ duration: 1.5, repeat: Infinity }}
-                    >
-                      <ArrowRight className="w-6 h-6" />
-                    </motion.div>
-                  )}
-                </motion.div>
+                </FadeInSection>
               ))}
             </div>
           </div>
         </div>
-      </section>
+      </AppleStyleSection>
 
-      {/* Impact */}
-      <section id="impact" className="section-block bg-[var(--surface-white)]">
-        <div className="container">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="text-center mb-20"
-          >
-            <h2 className="text-5xl md:text-6xl font-extrabold mb-4">
-              Impact that feels{' '}
-              <span className="bg-gradient-to-r from-[var(--brand-coral)] to-[var(--brand-apricot)] bg-clip-text text-transparent">
-                tangible
-              </span>
-            </h2>
-            <p className="text-xl text-[var(--text-secondary)] max-w-2xl mx-auto">
-              Gesture pairs premium craft with measurable outcomes. Each card highlights why warm accessibility matters.
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-12 auto-rows-[1fr] gap-6">
-            {stats.map((stat, idx) => {
-              const accent = accentColors.find((c) => c.name === stat.accent) || accentColors[0];
-              const sizeClass = stat.cols && stat.cols >= 5 ? 'text-7xl' : 'text-6xl';
-              return (
-                <motion.div
-                  key={stat.label}
-                  className="rounded-3xl p-8 bg-white/80 backdrop-blur-xl border-t-4 shadow-xl hover:shadow-2xl transition-all flex flex-col gap-4"
-                  style={{
-                    borderTopColor: accent.value,
-                    gridColumn: `span ${stat.cols || 4} / span ${stat.cols || 4}`,
-                    gridRow: `span ${stat.rows || 1} / span ${stat.rows || 1}`,
-                    background: stat.icon ? `linear-gradient(135deg, ${accent.light} 0%, rgba(255,255,255,0.9) 100%)` : 'rgba(255,255,255,0.8)',
-                  }}
-                  initial={{ opacity: 0, y: 40 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: idx * 0.05 }}
-                >
-                  <div className={`${sizeClass} font-bold text-[var(--text-primary)]`}>
-                    {stat.suffix === 'M' || stat.suffix === 'B' ? (
-                      <>
-                        <CountUp end={stat.value} />
-                        {stat.suffix}
-                      </>
-                    ) : stat.suffix === '-60' ? (
-                      <>
-                        {stat.value}
-                        {stat.suffix}
-                        {stat.unit}
-                      </>
-                    ) : stat.suffix ? (
-                      <>
-                        {stat.value}
-                        {stat.suffix}
-                      </>
-                    ) : (
-                      <CountUp end={stat.value} />
-                    )}
-                  </div>
-                  <div className="text-2xl font-semibold text-[var(--text-primary)]">{stat.label}</div>
-                  <p className="text-[var(--text-secondary)] leading-relaxed">{stat.detail}</p>
-                  {stat.badge && (
-                    <div className="inline-block bg-[var(--accent-sage)]/20 px-4 py-2 rounded-full text-sm font-medium text-gray-700 w-fit">
-                      {stat.badge}
-                    </div>
-                  )}
-                  {stat.icon && <div className="text-7xl opacity-10 self-end">{stat.icon}</div>}
-                </motion.div>
-              );
-            })}
-          </div>
+      {/* Impact / stats */}
+      <AppleStyleSection id="impact" bgColor="#F9F7F4" nextBgColor="#FEFDFB">
+        <div className="container section-block">
+          <FadeInSection>
+            <div className="text-center mb-16 max-w-3xl mx-auto">
+              <h2 className="text-5xl md:text-6xl font-extrabold mb-4">
+                Gesture impact, at a glance
+              </h2>
+              <p className="text-xl text-[var(--text-secondary)]">
+                Gesture pairs premium craft with measurable outcomes. Each card highlights why warm accessibility matters.
+              </p>
+            </div>
+          </FadeInSection>
+          <StatsGrid stats={stats} />
         </div>
-      </section>
+      </AppleStyleSection>
 
       {/* Industries */}
       <section className="section-block bg-[var(--surface-cream)]">
