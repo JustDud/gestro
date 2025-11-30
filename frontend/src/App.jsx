@@ -802,7 +802,7 @@ const GestureProApp = () => {
             </div>
             <span className="text-xl font-bold text-[var(--text-primary)]">Gesture</span>
           </div>
-          <div className="text-[var(--text-secondary)] text-sm">© 2024 Gesture. Crafted with warmth and intent.</div>
+          <div className="text-[var(--text-secondary)] text-sm">© 2025 Gesture. Crafted with warmth and intent.</div>
         </div>
       </footer>
     </div>
