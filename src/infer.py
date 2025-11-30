@@ -152,8 +152,10 @@ with mp_holistic.Holistic(
                     now = time.monotonic()
                     if most_common != last_announced:
                         print(f"Gesture confirmed: {label}")
-                        speak_gesture(label)
-                        last_announced = most_common
+                        if speak_gesture(label):
+                            last_announced = most_common
+                        else:
+                            print("Announcement skipped due to active cooldown.")
 
                     announcement_cooldown_until = now + ANNOUNCEMENT_COOLDOWN_SECONDS
 

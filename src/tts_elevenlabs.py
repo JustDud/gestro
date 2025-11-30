@@ -13,6 +13,7 @@ from typing import Optional
 import requests
 
 from config_voice import (
+    ANNOUNCEMENT_COOLDOWN_SECONDS,
     ELEVENLABS_API_KEY,
     ELEVENLABS_MODEL_ID,
     ELEVENLABS_VOICE_ID,
@@ -37,10 +38,11 @@ _tts_queue: "queue.Queue[str]" = queue.Queue()
 _worker_started = False
 
 
-def speak_gesture(gesture: str) -> None:
+def speak_gesture(gesture: str) -> bool:
     """
     Convert a gesture label to speech via ElevenLabs, non-blocking.
     Enqueues playback on a background worker to avoid freezing the CV loop.
+    Returns True when the audio request was accepted, False when throttled/skipped.
     """
     global _last_enqueued_text, _last_enqueued_at
 
@@ -48,28 +50,35 @@ def speak_gesture(gesture: str) -> None:
     if not text:
         # Unknown gesture: do not play anything.
         logger.debug("Gesture '%s' not mapped to text; skipping TTS.", gesture)
-        return
+        return False
 
     if not ELEVENLABS_API_KEY or not ELEVENLABS_VOICE_ID:
         logger.warning(
             "ElevenLabs not configured; set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID."
         )
-        return
+        return False
 
     _start_worker_if_needed()
 
     now = time.monotonic()
     with _state_lock:
+        # Enforce a hard cooldown between any announcements.
+        if _last_spoken_at is not None:
+            cooldown_elapsed = now - _last_spoken_at
+            if cooldown_elapsed < ANNOUNCEMENT_COOLDOWN_SECONDS:
+                return False
+
         if _last_spoken_text == text and _last_spoken_at is not None:
             if now - _last_spoken_at < TTS_REPEAT_COOLDOWN_SECONDS:
-                return
+                return False
         if _last_enqueued_text == text and _last_enqueued_at is not None:
             if now - _last_enqueued_at < TTS_REPEAT_COOLDOWN_SECONDS:
-                return
+                return False
         _last_enqueued_text = text
         _last_enqueued_at = now
         _clear_pending_queue()
     _tts_queue.put(text)
+    return True
 
 
 def _fetch_tts_audio(text: str) -> bytes:

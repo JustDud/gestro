@@ -115,7 +115,8 @@ def generate_frames():
                             if count >= PREDICTION_STABILITY:
                                 gesture = idx_to_label[most_common]
                                 print(f"Detected gesture: {gesture}")
-                                speak_gesture(gesture)
+                                if not speak_gesture(gesture):
+                                    print("Announcement skipped due to active cooldown.")
                                 prediction_buffer.clear()
                         else:
                             prediction_buffer.clear()
