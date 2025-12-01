@@ -4,6 +4,7 @@
 > ♿ Accessibility-Focused AI System for Gesture Understanding  
 
 ---
+![BSL Translator Demo](photos/photo6.png)
 
 ## 🚀 Overview
 
@@ -12,6 +13,8 @@
 The project now ships with a **Flask streaming backend**, a **Vite/React frontend**, and an **ElevenLabs-powered voice layer** so gestures are captured, classified, displayed, and spoken through a single cohesive experience. Designed with **accessibility, low latency, and modularity** in mind, the stack runs locally, responds instantly, and helps bridge communication gaps between signers and non-signers.
 
 ---
+
+![BSL Translator Demo](photos/photo2.png)
 
 ## 💡 Core Features
 
@@ -115,12 +118,16 @@ Vite/React Frontend (Live MJPEG viewer + controls)
 - Spotlight accessibility metrics, industries, and personas through Tailwind-powered layouts, Lucide icons, and animated gradients.
 - Bundle everything with Vite for ultra-fast local development, then serve the optimized build via the backend.
 
+![BSL Translator Demo](photos/photo5.png)
+
 ## 🔊 ElevenLabs Voice Pipeline
 
 - Configure API keys, model IDs, cooldowns, and gesture-to-text mappings via environment variables or a dedicated voice config module (dotenv supported).
 - Enqueue gestures through `speak_gesture`, which drops duplicates within the repeat cooldown and keeps inference threads unblocked.
 - Cache MP3 bytes with an `OrderedDict`, reuse clips for common signs, and fall back to PyDub if native players are missing.
 - Guard against noisy inputs by allowing only whitelisted gestures to speak and by enforcing announcement cooldowns between calls.
+
+![BSL Translator Demo](photos/photo3.png)
 
 ---
 
@@ -133,6 +140,8 @@ Vite/React Frontend (Live MJPEG viewer + controls)
 ✅ Clean, modular architecture spanning **React frontend, Flask backend, and ElevenLabs voice**  
 
 This project demonstrates proficiency in **computer vision pipelines**, **temporal deep learning models**, and **practical AI system design**.
+
+![BSL Translator Demo](photos/photo4.png)
 
 ---
 
